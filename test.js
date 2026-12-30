@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { newClay, gesture, grab, pull, smooth, MIN_R, MAX_R, ROWS } from './clay.js';
+import { newClay, gesture, peace, grab, pull, smooth, MIN_R, MAX_R, ROWS } from './clay.js';
 
 // Hand pointing up, wrist at bottom. ext = fingers extended, pinch = thumb touching index.
 const hand = (ext, pinch) => {
@@ -15,6 +15,11 @@ assert.equal(gesture(hand(true, false), 1, 'none'), 'palm');
 assert.equal(gesture(hand(true, true), 1, 'none'), 'pinch');
 assert.equal(gesture(hand(false, false), 1, 'none'), 'fist');
 assert.equal(gesture(hand(false, true), 1, 'none'), 'fist', 'thumb over a fist is not a pinch');
+
+const two = hand(true, false);
+for (const k of [15, 16, 19, 20]) two[k].y = 0.62;
+assert(peace(two, 1) && gesture(two, 1, 'none') === 'none', 'peace sign');
+for (const h of [hand(true, false), hand(false, false)]) assert(!peace(h, 1), 'palm and fist are not peace');
 
 const mid = ROWS >> 1;
 for (const s of [1, -1]) {

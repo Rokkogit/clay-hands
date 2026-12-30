@@ -23,6 +23,13 @@ export function gesture(lm, aspect, was) {
   return indexCurled && curled === 3 ? 'fist' : curled === 0 && !indexCurled ? 'palm' : 'none';
 }
 
+// Index and middle up, ring and pinky folded. gesture() calls this 'none'.
+export function peace(lm, aspect) {
+  const d = (a, b) => Math.hypot((lm[a].x - lm[b].x) * aspect, lm[a].y - lm[b].y);
+  const up = (tip, mid) => d(tip, 0) > d(mid, 0);
+  return up(8, 6) && up(12, 10) && !up(16, 14) && !up(20, 18);
+}
+
 const rowAt = (c, y) => clamp(Math.round((y / c.h) * (ROWS - 1)), 0, ROWS - 1);
 
 export function grab(c, x, y) {

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Air drawing</title>
+<style>
+:root{color-scheme:dark;--ink:#fff;--c:#ff3d9a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#16091f;color:var(--ink);font:17px/1.4 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+video,canvas{position:fixed;inset:0;width:100%;height:100%}
+video{object-fit:cover;transform:scaleX(-1);filter:brightness(.45)}
+#live{touch-action:none}
+button{font:inherit;font-weight:700;color:inherit;border:0;border-radius:99px;min-height:48px;padding:0 22px;background:#4a2263;cursor:pointer}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#go{background:var(--c);color:#16091f}
+[hidden]{display:none!important}
+#start{position:fixed;inset:0;overflow:auto;display:flex;flex-direction:column;justify-content:flex-end;gap:14px;padding:24px max(24px,calc(50vw - 220px)) calc(28px + env(safe-area-inset-bottom))}
+h1{font-size:48px;line-height:1;margin:0}
+p,ul{margin:0}ul{padding:0;list-style:none}
+small{opacity:.85;font-size:14px}
+#say{position:fixed;top:calc(16px + env(safe-area-inset-top));left:16px;right:16px;font-weight:700;font-size:20px;text-shadow:0 1px 6px #000;pointer-events:none}
+#bar{position:fixed;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;justify-content:center;gap:10px;padding:0 12px;pointer-events:none}
+#bar button{pointer-events:auto}
+.dot{width:48px;padding:0;border:4px solid transparent;background-clip:padding-box}
+.dot[aria-pressed=true]{border-color:#fff}
+#cur{position:fixed;left:-18px;top:-18px;width:36px;height:36px;border-radius:50%;border:4px solid var(--c);pointer-events:none}
+#cur.down{background:#fff;scale:.5}
+</style>
+</head>
+<body>
+<video id="video" playsinline muted autoplay hidden></video>
+<canvas id="done"></canvas>
+<canvas id="live" aria-label="Drawing area"></canvas>
+<div id="cur" hidden></div>
+<div id="say" role="status" hidden></div>
+<div id="bar" hidden></div>
+<main id="start">
+  <h1>Air drawing</h1>
+  <p>Prop your phone up, step back about an arm's length, and show it one hand.</p>
+  <ul>
+    <li><b>Pinch</b> to draw. Let go to stop.</li>
+    <li><b>Peace sign</b> to change color.</li>
+    <li><b>Hold a fist</b> to clear it all.</li>
+  </ul>
+  <button id="go">Use my hand</button>
+  <button id="touch">Use touch instead</button>
+  <small id="note">Your camera video stays on this phone.</small>
+</main>
+<script type="module">
+import { gesture, peace } from './clay.js';
+import { openHand, whyNot } from './hand.js';
+const $ = id => document.getElementById(id);
+const COLORS = { Pink: '#ff3d9a', Sun: '#ffd23f', Lime: '#7dff5a', Sky: '#3fd0ff', Violet: '#a874ff' };
+const names = Object.keys(COLORS);
+const done = $('done').getContext('2d'), live = $('live').getContext('2d');
+
+// --- paint. Points are fractions of the screen, so turning the phone keeps the drawing.
+let strokes = [], wiped = null, cur = null, color = 0;
+function paint(c, s) {
+  const p = s.pts.map(([x, y]) => [x * innerWidth, y * innerHeight]);
+  c.beginPath(); c.moveTo(...p[0]);
+  for (let i = 1; i < p.length - 1; i++) c.quadraticCurveTo(...p[i], (p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2);
+  c.lineTo(...p.at(-1));
+  c.lineCap = c.lineJoin = 'round'; c.strokeStyle = s.color;
+  // Stacked wide faint lines make the glow; canvas shadowBlur is too slow on phones.
+  for (const [w, a] of [[34, 0.1], [22, 0.18], [12, 0.6]]) { c.lineWidth = w; c.globalAlpha = a; c.stroke(); }
+  c.strokeStyle = '#fff'; c.lineWidth = 4; c.globalAlpha = 0.95; c.stroke(); c.globalAlpha = 1;
+}
+function redraw() { done.clearRect(0, 0, innerWidth, innerHeight); strokes.forEach(s => paint(done, s)); }
+function size() {
+  const k = Math.min(devicePixelRatio, 2);
+  for (const c of [done, live]) { c.canvas.width = innerWidth * k; c.canvas.height = innerHeight * k; c.scale(k, k); }
+  redraw();
+}
+addEventListener('resize', size);
+const at = (x, y) => [x / innerWidth, y / innerHeight];
+const begin = (x, y) => { cur = { color: COLORS[names[color]], pts: [at(x, y)] }; };
+const move = (x, y) => cur?.pts.push(at(x, y));
+function end() { if (!cur) return; strokes.push(cur); paint(done, cur); cur = null; wiped = null; }
+function clear() { cur = null; if (strokes.length) wiped = strokes; strokes = []; redraw(); }
+function undo() { if (wiped) { strokes = wiped; wiped = null; } else strokes.pop(); redraw(); }
+
+// --- touch / mouse
+let touching = false;
+const pad = $('live');
+pad.onpointerdown = e => { if (!$('start').hidden) return; end(); touching = true; pad.setPointerCapture(e.pointerId); begin(e.clientX, e.clientY); };
+pad.onpointermove = e => touching && move(e.clientX, e.clientY);
+pad.onpointerup = pad.onpointercancel = () => { touching = false; end(); };
+
+// --- hand
+const video = $('video');
+let tracker, lastVideo = -1, seen = 0, x = 0, y = 0, g = 'none', open = 0, peaceFor = 0, fistAt = 0;
+function track(now) {
+  if (!tracker || touching || video.readyState < 2 || video.currentTime === lastVideo) return;
+  lastVideo = video.currentTime;
+  const lm = tracker.detectForVideo(video, now).landmarks[0], vw = video.videoWidth, vh = video.videoHeight;
+  if (!lm) { if (now - seen > 250) { end(); $('cur').hidden = true; g = 'none'; fistAt = 0; } return; }
+  const fresh = $('cur').hidden; seen = now;
+  g = gesture(lm, vw / vh, g);
+
+  // Same crop as object-fit: cover, mirrored, so paint lands on your real fingertips.
+  const k = Math.max(innerWidth / vw, innerHeight / vh);
+  const X = innerWidth / 2 - ((lm[4].x + lm[8].x) / 2 - 0.5) * vw * k;
+  const Y = innerHeight / 2 + ((lm[4].y + lm[8].y) / 2 - 0.5) * vh * k;
+  // Slow hand: smooth out shake. Fast hand: keep up.
+  const e = fresh ? 1 : Math.min(0.85, 0.25 + Math.hypot(X - x, Y - y) / 80);
+  x += (X - x) * e; y += (Y - y) * e;
+
+  if (g === 'pinch') { open = 0; cur ? move(x, y) : begin(x, y); }
+  else if (cur && ++open > 2) end(); // one bad frame must not break a line
+
+  peaceFor = g === 'none' && !cur && peace(lm, vw / vh) ? peaceFor + 1 : 0;
+  if (peaceFor === 6) pick((color + 1) % names.length);
+
+  if (g !== 'fist') fistAt = 0;
+  else if (!fistAt) fistAt = now;
+  else if (now - fistAt > 1000) { clear(); fistAt = Infinity; }
+
+  $('cur').hidden = false; $('cur').className = cur ? 'down' : ''; $('cur').style.translate = `${x}px ${y}px`;
+}
+
+// --- controls
+function pick(i) {
+  color = i; document.body.style.setProperty('--c', COLORS[names[i]]);
+  document.querySelectorAll('.dot').forEach((d, j) => d.ariaPressed = j === i);
+}
+names.forEach((n, i) => { const b = document.createElement('button'); b.className = 'dot'; b.style.backgroundColor = COLORS[n]; b.ariaLabel = n; b.onclick = () => pick(i); $('bar').append(b); });
+for (const [t, f] of [['Undo', undo], ['Clear', clear]]) { const b = document.createElement('button'); b.textContent = t; b.onclick = f; $('bar').append(b); }
+pick(0);
+
+function play(hand) {
+  strokes = []; redraw();
+  $('start').hidden = true; $('bar').hidden = $('say').hidden = false; video.hidden = !hand;
+  // Nobody touches a propped-up phone, so ask it not to fall asleep.
+  navigator.wakeLock?.request('screen').catch(() => {});
+}
+$('touch').onclick = () => play(false);
+$('go').onclick = async () => {
+  $('go').disabled = true; $('note').textContent = 'Allow the camera when your phone asks.';
+  try { video.hidden = false; tracker = await openHand(video, t => $('note').textContent = t); play(true); }
+  catch (e) { video.hidden = true; console.error(e); $('note').textContent = whyNot(e); }
+  $('go').disabled = false;
+};
+
+// A heart on the start screen, drawn with the same paint.
+strokes = [{ color: COLORS.Pink, pts: Array.from({ length: 61 }, (_, i) => {
+  const t = i / 60 * Math.PI * 2, m = Math.min(innerWidth, innerHeight * 0.6) / 46;
+  return at(innerWidth / 2 + 16 * Math.sin(t) ** 3 * m, innerHeight * 0.27 - (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * m);
+}) }];
+size();
+
+(function frame(now) {
+  requestAnimationFrame(frame);
+  track(now);
+  live.clearRect(0, 0, innerWidth, innerHeight);
+  if (cur) paint(live, cur);
+  const s = !tracker ? 'Draw with your finger' : $('cur').hidden ? 'Show me your hand' : cur ? 'Drawing' : fistAt === Infinity ? 'Cleared' : fistAt ? 'Keep holding to clear' : 'Pinch to draw';
+  if ($('say').textContent !== s) $('say').textContent = s;
+})(0);
+</script>
+</body>
+</html>
