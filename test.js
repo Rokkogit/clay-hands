@@ -1,0 +1,37 @@
+import assert from 'node:assert';
+import { newClay, gesture, grab, pull, smooth, MIN_R, MAX_R, ROWS } from './clay.js';
+
+// Hand pointing up, wrist at bottom. ext = fingers extended, pinch = thumb touching index.
+const hand = (ext, pinch) => {
+  const p = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.8 }));
+  [5, 9, 13, 17].forEach((k, f) => {
+    const x = 0.4 + f * 0.06;
+    [0.55, 0.45, ext ? 0.38 : 0.55, ext ? 0.3 : 0.62].forEach((y, n) => (p[k + n] = { x, y }));
+  });
+  p[4] = pinch ? { x: p[8].x + 0.02, y: p[8].y } : { x: 0.2, y: 0.55 };
+  return p;
+};
+assert.equal(gesture(hand(true, false), 1, 'none'), 'palm');
+assert.equal(gesture(hand(true, true), 1, 'none'), 'pinch');
+assert.equal(gesture(hand(false, false), 1, 'none'), 'fist');
+assert.equal(gesture(hand(false, true), 1, 'none'), 'fist', 'thumb over a fist is not a pinch');
+
+const mid = ROWS >> 1;
+for (const s of [1, -1]) {
+  const c = newClay(), before = c.r[mid], g = grab(c, s * 0.9, 1);
+  pull(c, g, s * 0.9, 1);
+  assert(Math.abs(c.r[mid] - before) < 0.02, 'grabbing alone does not jump');
+  for (let i = 0; i < 40; i++) pull(c, g, s * 1.3, 1);
+  assert(c.r[mid] > before + 0.3, 'pulling outward widens on either side');
+  for (let i = 0; i < 200; i++) pull(c, g, s * 99, 1);
+  for (let i = 0; i < 200; i++) pull(c, g, s * -99, 1);
+  assert(c.r.every(r => r >= MIN_R && r <= MAX_R), 'stays in bounds');
+}
+const t = newClay(), tg = grab(t, 0.1, 1.95);
+for (let i = 0; i < 40; i++) pull(t, tg, 0.1, 2.6);
+assert(t.h > 2.5, 'pulling the top makes it taller');
+
+const p = newClay(), m = p.r[mid];
+for (let i = 0; i < 300; i++) smooth(p, 0, 1);
+assert(p.r[mid] > m * 0.8, 'palm in front does not crush');
+console.log('ok');
