@@ -143,11 +143,17 @@ $('go').onclick = async () => {
   $('go').disabled = false;
 };
 
-// A heart on the start screen, drawn with the same paint.
-strokes = [{ color: COLORS.Pink, pts: Array.from({ length: 61 }, (_, i) => {
-  const t = i / 60 * Math.PI * 2, m = Math.min(innerWidth, innerHeight * 0.6) / 46;
-  return at(innerWidth / 2 + 16 * Math.sin(t) ** 3 * m, innerHeight * 0.27 - (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * m);
-}) }];
+// A shooting star on the start screen, drawn with the same paint.
+{
+  const m = Math.min(innerWidth, innerHeight * 0.6) / 46, spot = (x, y) => at(innerWidth / 2 + x * m, innerHeight * 0.25 + y * m);
+  const tip = i => { const a = i * Math.PI / 5 - 1.35, r = i % 2 ? 4.6 : 10; return [6 + Math.cos(a) * r, -3 + Math.sin(a) * r]; };
+  const star = Array.from({ length: 101 }, (_, i) => { const [a, b] = tip(Math.floor(i / 10)), [c, d] = tip(Math.floor(i / 10) + 1), t = i % 10 / 10; return spot(a + (c - a) * t, b + (d - b) * t); });
+  const tail = (x, y, len) => Array.from({ length: 31 }, (_, i) => { const t = i / 30; return spot(x - t * len, y + t * len * 0.55 + Math.sin(t * 7) * 0.9); });
+  strokes = [
+    { color: COLORS.Pink, pts: tail(-5, -4, 13) }, { color: COLORS.Sky, pts: tail(-3, 2.5, 16) }, { color: COLORS.Violet, pts: tail(1.5, 7, 12) },
+    { color: COLORS.Sun, pts: star },
+  ];
+}
 size();
 
 (function frame(now) {
