@@ -51,3 +51,22 @@ for (const bad of ['', '#', '#hello', '#' + btoa('{}'), '#' + btoa('[1,2]')]) as
 assert.deepEqual(left(90061000), [1, 1, 1, 1]);
 assert.deepEqual(left(-5), [0, 0, 0, 0]);
 console.log('links ok');
+
+const T = await import('./trash.js');
+for (const t of T.TASKS) for (let n = 0; n < 200; n++) {
+  const p = T.pile(t);
+  assert.equal(p.length, t.junk + t.recycle + t.lost);
+  assert.equal(new Set(p.map(o => o.face)).size, p.length, 'no doubles');
+  for (const o of p) {
+    assert.equal(t.bins.filter(b => b.takes.includes(o.kind)).length, 1, 'everything has exactly one right bin');
+    assert(o.x > 0.1 && o.x < 0.9 && o.y > 0.45 && o.y < 0.8, 'reachable on screen');
+  }
+  assert(p.slice(0, t.lost).every(o => o.kind === 'lost'), 'lost things start at the bottom');
+  assert(T.left(t, p) > 0 && T.left(t, p.filter(o => !t.need.includes(o.kind))) === 0, 'task can be finished');
+}
+const row = [{ d: 0.4 }, { d: 0.45 }, { d: 0.9 }], by = o => o.d;
+assert.equal(T.reach(row, by), row[1], 'takes the top one, not the closest');
+assert.equal(T.reach([row[2]], by), row[2], 'forgives a near miss');
+assert.equal(T.reach([{ d: 1.2 }], by), null);
+assert.equal(T.reach([], by), null);
+console.log('trash ok');
