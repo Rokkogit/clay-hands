@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <!-- The page may only talk to the places its code comes from. This also blocks the tracking library's usage stats. -->
-<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://cdn.jsdelivr.net https://storage.googleapis.com">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:">
 <title>Clear the trash</title>
 <style>
 :root{--ink:#10302b;--wall:#8fe3cc;--go:#ffe14d}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--wall);color:var(--ink);font:17px/1.4 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
-/* Only the tracker looks at the video. It stays "visible" because iPhones pause hidden ones. */
-video{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;background:var(--wall)}
+/* Only the tracker looks at the video. It sits full size behind the solid canvas because iPhones can pause hidden or tiny ones. */
+video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 button{font:inherit;font-weight:800;color:var(--ink);border:3px solid var(--ink);border-radius:99px;min-height:50px;padding:0 22px;background:#fff;cursor:pointer}
 button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .go{background:var(--go)}
@@ -51,10 +51,15 @@ small{font-size:14px}
   <button id="touch">Use touch instead</button>
   <small id="note">Prop your phone up and sit about an arm's length away. You won't see yourself, and your video stays on this phone.</small>
 </main>
+<script>
+// If anything breaks, say so on the screen instead of leaving dead buttons.
+addEventListener('error', e => { const n = document.getElementById('note'); if (n && e.message) n.textContent = 'Something broke: ' + e.message + '. Close this page, open it again, and tell me this message if it stays.'; });
+</script>
 <script type="module">
-import { gesture } from './clay.js';
-import { openHand, whyNot } from './hand.js';
-import { SIDE, newTask, spawn, gap, step, flick, aim, times, reach } from './trash.js';
+// Raise the v number with every release: phones keep old files for a while, and mixing old and new breaks the page.
+import { gesture } from './clay.js?v=2';
+import { openHand, whyNot } from './hand.js?v=2';
+import { SIDE, newTask, spawn, gap, step, flick, aim, times, reach } from './trash.js?v=2';
 const $ = id => document.getElementById(id);
 const c = $('room').getContext('2d'), video = $('video'), INK = '#10302b', TRASH = '#ff8a3d', RECYCLE = '#4aa8ff', KEEP = '#ffe14d';
 const text = (id, s) => { if ($(id).textContent !== s) $(id).textContent = s; };
