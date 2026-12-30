@@ -40,3 +40,14 @@ const p = newClay(), m = p.r[mid];
 for (let i = 0; i < 300; i++) smooth(p, 0, 1);
 assert(p.r[mid] > m * 0.8, 'palm in front does not crush');
 console.log('ok');
+
+const { MIDNIGHT, pack, unpack, left } = await import('./link.js');
+assert.equal(new Date(MIDNIGHT).toLocaleString('en-US', { timeZone: 'America/Chicago' }), '1/1/2027, 12:00:00 AM');
+for (const [n, m] of [['Sam', 'Happy New Year!'], ['Zoë 🎆', 'line one\nline two ❤️ "quotes" <b>'], ['A', '']]) {
+  assert.match(pack(n, m), /^[\w-]+$/, 'safe inside a link');
+  assert.deepEqual(unpack('#' + pack(n, m)), { name: n, msg: m });
+}
+for (const bad of ['', '#', '#hello', '#' + btoa('{}'), '#' + btoa('[1,2]')]) assert.equal(unpack(bad), null);
+assert.deepEqual(left(90061000), [1, 1, 1, 1]);
+assert.deepEqual(left(-5), [0, 0, 0, 0]);
+console.log('links ok');
