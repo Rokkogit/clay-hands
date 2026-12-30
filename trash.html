@@ -3,191 +3,275 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- The page may only talk to the places its code comes from. This also blocks the tracking library's usage stats. -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://cdn.jsdelivr.net https://storage.googleapis.com">
 <title>Clear the trash</title>
 <style>
-:root{color-scheme:dark;--go:#b6f04a;--bg:#12271f}
+:root{--ink:#10302b;--wall:#8fe3cc;--go:#ffe14d}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:#fff;font:17px/1.4 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
-video,canvas{position:fixed;inset:0;width:100%;height:100%}
-video{object-fit:cover;transform:scaleX(-1);filter:brightness(.55)}
-canvas{touch-action:none}
-button{font:inherit;font-weight:700;color:inherit;border:0;border-radius:99px;min-height:48px;padding:0 22px;background:#2b5444;cursor:pointer}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--wall);color:var(--ink);font:17px/1.4 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+/* Only the tracker looks at the video. It stays "visible" because iPhones pause hidden ones. */
+video{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none}
+button{font:inherit;font-weight:800;color:var(--ink);border:3px solid var(--ink);border-radius:99px;min-height:50px;padding:0 22px;background:#fff;cursor:pointer}
 button:focus-visible{outline:3px solid #fff;outline-offset:3px}
-#go,#again{background:var(--go);color:var(--bg)}
+.go{background:var(--go)}
 [hidden]{display:none!important}
 #start{position:fixed;inset:0;overflow:auto;display:flex;flex-direction:column;justify-content:flex-end;gap:14px;padding:24px max(24px,calc(50vw - 220px)) calc(28px + env(safe-area-inset-bottom))}
-h1{font-size:48px;line-height:1;margin:0}
-p,ol{margin:0}ol{padding-left:1.3em}
-small{opacity:.85;font-size:14px}
-#top{position:fixed;top:calc(14px + env(safe-area-inset-top));left:16px;right:16px;text-shadow:0 1px 6px #000;pointer-events:none}
-#task{font-weight:800;font-size:22px;display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}
-#card{position:fixed;left:50%;top:50%;translate:-50% -50%;width:min(320px,86vw);padding:24px;border-radius:24px;background:#1d4032;text-align:center;display:flex;flex-direction:column;gap:12px}
-#card b{font-size:28px;line-height:1.1}
-#cur{position:fixed;left:-18px;top:-18px;width:36px;height:36px;border-radius:50%;border:4px solid var(--go);pointer-events:none}
-#cur.down{background:var(--go);scale:.45}
+h1{font-size:50px;line-height:1;margin:0;font-weight:900}
+p,ul{margin:0}ul{padding:0;list-style:none}
+small{font-size:14px}
+#top{position:fixed;top:calc(12px + env(safe-area-inset-top));left:0;right:0;text-align:center;pointer-events:none;font-weight:800}
+#score{font-size:44px;line-height:1;font-weight:900;font-variant-numeric:tabular-nums}
+#task{display:inline-block;margin-top:6px;padding:4px 14px;border-radius:99px;background:#fff;font-size:18px}
+#task.ready{background:var(--go)}
+#say{min-height:1.4em;margin-top:4px}
+#smash{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));translate:-50%}
+#card{position:fixed;left:50%;top:50%;translate:-50% -50%;width:min(320px,82vw);padding:24px;border-radius:24px;border:4px solid var(--ink);background:#fff;text-align:center;display:flex;flex-direction:column;gap:10px}
+#card b{font-size:30px;line-height:1.1}
+#total{font-size:64px;line-height:1;font-weight:900}
 </style>
 </head>
 <body>
-<video id="video" playsinline muted autoplay hidden></video>
-<canvas id="room" aria-label="Pile of trash and bins"></canvas>
-<div id="cur" hidden></div>
-<div id="top" hidden><div id="task"><span id="name"></span><span id="count"></span></div><div id="say" role="status"></div></div>
-<div id="card" role="status" hidden><b id="won"></b><span id="how"></span><button id="again" hidden>Play again</button></div>
+<video id="video" playsinline muted autoplay></video>
+<canvas id="room" aria-label="Falling trash, with trash on the left and recycling on the right"></canvas>
+<div id="top" hidden><div id="score">0</div><div id="task"></div><div id="say" role="status"></div></div>
+<button id="smash" class="go" hidden>SMASH</button>
+<div id="card" role="status" hidden><b>Buried!</b><span id="total"></span><span id="how"></span><button id="again" class="go">Play again</button></div>
 <main id="start">
   <h1>Clear the trash</h1>
-  <p>Prop your phone up, step back about an arm's length, and show it one hand. <b>Pinch</b> to pick something up. Let go over a bin to drop it in.</p>
-  <ol><li>Clear the whole pile.</li><li>Sort trash from recycling.</li><li>Dig out the lost keys, ring and phone.</li></ol>
-  <button id="go">Use my hand</button>
+  <p>Don't get buried. <b>Pinch</b> to grab, then <b>fling</b>:</p>
+  <ul>
+    <li>⬅️ <b>Left:</b> food and junk</li>
+    <li>➡️ <b>Right:</b> paper, cans, bottles</li>
+    <li>⬆️ <b>Up:</b> keys, rings, phones</li>
+    <li>✊ <b>Finish a task, then make a fist</b> to smash the whole pile</li>
+  </ul>
+  <button id="go" class="go">Use my hand</button>
   <button id="touch">Use touch instead</button>
-  <small id="note">Your camera video stays on this phone.</small>
+  <small id="note">Prop your phone up and sit about an arm's length away. You won't see yourself, and your video stays on this phone.</small>
 </main>
 <script type="module">
 import { gesture } from './clay.js';
 import { openHand, whyNot } from './hand.js';
-import { TASKS, pile, reach, left } from './trash.js';
+import { SIDE, newTask, spawn, gap, step, flick, aim, times, reach } from './trash.js';
 const $ = id => document.getElementById(id);
-const c = $('room').getContext('2d'), video = $('video');
+const c = $('room').getContext('2d'), video = $('video'), INK = '#10302b', TRASH = '#ff8a3d', RECYCLE = '#4aa8ff', KEEP = '#ffe14d';
 const text = (id, s) => { if ($(id).textContent !== s) $(id).textContent = s; };
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// --- room
-const BIN_Y = 0.29;
-let S = 60; // item size in px
+let f, S, items = [], fx = [], held = null, path = [], playing = false;
+let clock = 0, next = 0, score = 0, combo = 0, thrown = 0, task = newTask(), ready = false, msg = '', msgTill = 0, shake = 0, overAt = 0;
+
 function size() {
-  const k = Math.min(devicePixelRatio, 2);
-  c.canvas.width = innerWidth * k; c.canvas.height = innerHeight * k; c.scale(k, k);
-  S = Math.min(innerWidth * 0.2, innerHeight * 0.13, 110);
+  const k = Math.min(devicePixelRatio, 2), w = innerWidth, h = innerHeight, was = f;
+  c.canvas.width = w * k; c.canvas.height = h * k; c.scale(k, k);
+  const wide = Math.min(w * 0.82, h * 0.6);
+  S = wide * 0.24;
+  f = { L: (w - wide) / 2, R: (w + wide) / 2, floor: h * 0.95, line: h * 0.45, r: S * 0.43, wide };
+  if (was) for (const o of items) { o.x = f.L + (o.x - was.L) / was.wide * wide; o.y *= f.floor / was.floor; }
 }
 addEventListener('resize', size); size();
 
-let n = 0, task = TASKS[0], items = pile(task), gone = [], held = null, playing = false;
-let began = 0, spent = 0, oops = 0, msg = '', msgTill = 0;
-const x01 = x => x / innerWidth, y01 = y => y / innerHeight;
-const far = (x, y) => o => Math.hypot(o.x * innerWidth - x, o.y * innerHeight - y) / S;
-const binAt = (x, y) => task.bins.find(b => Math.abs(b.x * innerWidth - x) < S * 1.35 && Math.abs(BIN_Y * innerHeight - y) < S * 1.35);
-const tell = s => { msg = s; msgTill = performance.now() + 2500; };
-
 let audio;
-function blip(from, to) {
+function blip(from, to, loud = 0.15) {
   if (!audio) return;
   const o = audio.createOscillator(), v = audio.createGain(), t = audio.currentTime;
   o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + 0.12);
-  v.gain.setValueAtTime(0.15, t); v.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-  o.connect(v).connect(audio.destination); o.start(); o.stop(t + 0.2);
+  v.gain.setValueAtTime(loud, t); v.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+  o.connect(v).connect(audio.destination); o.start(); o.stop(t + 0.22);
 }
+const tell = s => { msg = s; msgTill = performance.now() + 1800; };
+const pop = (x, y, s) => fx.push({ x: Math.min(innerWidth - 60, Math.max(60, x)), y: Math.max(150, y), s, t: 0 });
 
-function deal(i) {
-  n = i; task = TASKS[i]; items = pile(task); gone = []; held = null; playing = true; began = performance.now();
-  $('card').hidden = true; text('name', task.name); msg = '';
+// --- the game
+function begin() {
+  items = []; fx = []; held = null; clock = score = combo = thrown = 0; next = 0; ready = false; task = newTask(); playing = true; msg = '';
+  for (let i = 0; i < 5; i++) items.push({ ...spawn(f, task.face), y: f.floor - f.r - i * f.r * 2 });
+  $('card').hidden = true;
 }
 function grab(x, y) {
-  held = playing ? reach(items, far(x, y)) : null;
+  if (!playing || held) return;
+  held = reach(items.filter(o => !o.fly), o => Math.hypot(o.x - x, o.y - y) / (S * 0.95));
   if (!held) return;
-  items.splice(items.indexOf(held), 1); items.push(held); delete held.to; // now on top
-  blip(300, 480);
+  // Snatching something out of the air is worth extra.
+  if (held.vy > f.r * 8) { score += 5; pop(x, y - S, 'Nice catch! +5'); }
+  held.held = true; path = []; blip(300, 480);
 }
-function carry(x, y) { if (held) { held.x = x01(x); held.y = y01(y); } }
+function carry(x, y) {
+  if (!held) return;
+  held.x = x; held.y = y; path.push({ x, y, t: performance.now() / 1000 }); if (path.length > 40) path.shift();
+  // Reaching the edge counts too, so you never have to time letting go.
+  if (x < f.L) toss('left'); else if (x > f.R) toss('right'); else if (y < innerHeight * 0.13 && held.kind === 'lost') toss('up');
+}
 function drop() {
   if (!held) return;
-  const o = held, b = binAt(o.x * innerWidth, o.y * innerHeight); held = null;
-  if (b?.takes.includes(o.kind)) {
-    items.splice(items.indexOf(o), 1); gone.push({ ...o, bin: b, t: 0 }); blip(500, 140);
-    if (!left(task, items)) finish();
-  } else {
-    if (b) { oops++; tell(o.kind === 'lost' ? "Don't throw that away!" : `Oops, that goes in ${task.bins.find(k => k.takes.includes(o.kind)).label}`); blip(180, 90); }
-    // Falls back to the floor. Junk already on the floor stays where you moved it.
-    o.to = { x: b ? 0.3 + Math.random() * 0.4 : Math.min(0.9, Math.max(0.1, o.x)), y: o.y < 0.5 ? 0.55 + Math.random() * 0.17 : Math.min(0.8, o.y) };
-  }
+  const v = flick(path), way = aim(v, f.wide);
+  if (way && (way !== 'up' || held.kind === 'lost')) return toss(way);
+  held.held = false; held.vx = held.vy = 0; held = null;
 }
-function finish() {
-  playing = false;
-  const secs = (performance.now() - began) / 1000; spent += secs;
-  const last = n === TASKS.length - 1;
-  text('won', last ? 'Spotless!' : ['All clear!', 'Sorted!'][n]);
-  text('how', last ? `All three jobs in ${Math.round(spent)} seconds, ${oops} ${oops === 1 ? 'mix-up' : 'mix-ups'}.` : `${Math.round(secs)} seconds. Next: ${TASKS[n + 1].name.toLowerCase()}.`);
-  $('again').hidden = !last; $('card').hidden = false;
-  [0, 120, 240].forEach((d, i) => setTimeout(blip, d, 400 + i * 150, 520 + i * 150));
-  if (!last) setTimeout(deal, 3000, n + 1); // moves on by itself: nobody is touching the phone
+function toss(way) {
+  const o = held, v = flick(path); held = null; o.held = false; o.fly = way;
+  const fast = f.wide * 3.2;
+  o.vx = way === 'up' ? 0 : (way === 'left' ? -1 : 1) * Math.max(fast, Math.abs(v.vx)); o.vy = way === 'up' ? -fast : v.vy * 0.4;
+  blip(500, 900, 0.08);
+}
+function land(o) {
+  if (SIDE[o.kind] !== o.fly) {
+    // Bounces back and brings a friend.
+    o.vx = (o.fly === 'left' ? 1 : -1) * f.r * 14; o.vy = -f.r * 10; o.x = Math.min(f.R - f.r, Math.max(f.L + f.r, o.x)); delete o.fly;
+    combo = 0; items.push(spawn(f, task.face)); blip(180, 90);
+    return tell(o.kind === 'lost' ? 'Keep that! Fling it up.' : o.kind === 'junk' ? 'That one goes left' : 'That one goes right');
+  }
+  items.splice(items.indexOf(o), 1); combo++; thrown++;
+  const pts = (o.kind === 'lost' ? 50 : 10) * times(combo); score += pts;
+  pop(o.x, o.y, `+${pts}`); blip(400 + Math.min(combo, 20) * 35, 700 + Math.min(combo, 20) * 45);
+  if (combo % 5 === 0 && combo <= 20) pop(innerWidth / 2, innerHeight * 0.36, `${times(combo)}x combo!`);
+  if (!ready && o.face === task.face && ++task.got === task.need) { ready = true; [0, 90, 180].forEach((d, i) => setTimeout(blip, d, 500 + i * 200, 700 + i * 200)); }
+}
+function smash() {
+  if (!playing || !ready) return;
+  ready = false; task = newTask(task.face); if (held) { held.held = false; held = null; }
+  const pts = items.length * 5 * times(combo); score += pts;
+  for (const o of items) { const a = Math.random() * 7, v = f.wide * (1 + Math.random() * 2); fx.push({ face: o.face, x: o.x, y: o.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - f.wide, turn: o.turn, t: 0 }); }
+  items = []; shake = calm ? 0 : 1; next = clock + 1.5; pop(innerWidth / 2, innerHeight * 0.5, `SMASH! +${pts}`);
+  blip(160, 40, 0.4); setTimeout(blip, 60, 90, 30, 0.4);
+}
+function over() {
+  playing = false; overAt = performance.now(); if (held) held.held = false; held = null; blip(300, 60, 0.3);
+  let best = 0; try { best = +localStorage.trashBest || 0; if (score > best) localStorage.trashBest = score; } catch {}
+  text('total', String(score));
+  text('how', `${score > best ? 'New best!' : `Best: ${best}.`} You tossed ${thrown}.${tracker ? ' Make a fist to go again.' : ''}`);
+  $('card').hidden = false;
 }
 
 // --- touch / mouse
 let touching = false;
 const pad = c.canvas;
-pad.onpointerdown = e => { if (!$('start').hidden) return; drop(); touching = true; pad.setPointerCapture(e.pointerId); grab(e.clientX, e.clientY); carry(e.clientX, e.clientY); };
+pad.onpointerdown = e => { if (!$('start').hidden) return; touching = true; pad.setPointerCapture(e.pointerId); grab(e.clientX, e.clientY); carry(e.clientX, e.clientY); };
 pad.onpointermove = e => touching && carry(e.clientX, e.clientY);
 pad.onpointerup = pad.onpointercancel = () => { if (touching) { touching = false; drop(); } };
 
 // --- hand
-let tracker, lastVideo = -1, seen = 0, x = 0, y = 0, g = 'none', pinching = false, open = 0;
+let tracker, lastVideo = -1, seen = 0, x = 0, y = 0, g = 'none', pinching = false, pinchAt = 0, open = 0, fist = 0, glove = null;
 function track(now) {
   if (!tracker || touching || video.readyState < 2 || video.currentTime === lastVideo) return;
   lastVideo = video.currentTime;
-  const lm = tracker.detectForVideo(video, now).landmarks[0], vw = video.videoWidth, vh = video.videoHeight;
-  if (!lm) { if (now - seen > 400) { drop(); pinching = false; $('cur').hidden = true; g = 'none'; } return; }
-  const fresh = $('cur').hidden; seen = now;
-  g = gesture(lm, vw / vh, g);
-  // While letting go, hold still, so opening your fingers does not fling the item off the bin.
+  const lm = tracker.detectForVideo(video, now).landmarks[0], ratio = video.videoWidth / video.videoHeight;
+  if (!lm) {
+    const away = now - seen;
+    // A fast fling can blur the hand out of sight: that is a throw, not a lost hand.
+    if (held && away > 100 && aim(flick(path), f.wide)) drop();
+    if (away > 400) { drop(); pinching = false; glove = null; g = 'none'; fist = 0; }
+    return;
+  }
+  seen = now; g = gesture(lm, ratio, g);
+  const mx = (lm[4].x + lm[8].x) / 2, my = (lm[4].y + lm[8].y) / 2;
+  // While letting go, hold still, so opening your fingers does not spoil the aim.
   if (g === 'pinch' || !pinching) {
-    // Same crop as object-fit: cover, mirrored, so things land on your real fingertips.
-    const k = Math.max(innerWidth / vw, innerHeight / vh);
-    const X = innerWidth / 2 - ((lm[4].x + lm[8].x) / 2 - 0.5) * vw * k;
-    const Y = innerHeight / 2 + ((lm[4].y + lm[8].y) / 2 - 0.5) * vh * k;
-    const e = fresh ? 1 : Math.min(0.85, 0.25 + Math.hypot(X - x, Y - y) / 80);
+    // Nobody sees the video, so small hand moves can cover the whole screen.
+    const u = innerHeight * 1.5;
+    const X = Math.min(innerWidth, Math.max(0, innerWidth / 2 - (mx - 0.5) * ratio * u)), Y = Math.min(innerHeight, Math.max(0, innerHeight / 2 + (my - 0.42) * u));
+    const e = glove ? Math.min(0.9, 0.3 + Math.hypot(X - x, Y - y) / 80) : 1;
     x += (X - x) * e; y += (Y - y) * e;
   }
-  if (g === 'pinch') { open = 0; if (!pinching) { pinching = true; grab(x, y); } carry(x, y); }
-  else if (pinching && ++open > 2) { pinching = false; drop(); } // one bad frame must not drop it
-  $('cur').hidden = false; $('cur').className = pinching ? 'down' : ''; $('cur').style.translate = `${x}px ${y}px`;
+  // The glove is always the same size, however far away you sit.
+  const m = S * 1.15 / (Math.hypot((lm[0].x - lm[9].x) * ratio, lm[0].y - lm[9].y) || 1);
+  glove = lm.map(p => [(mx - p.x) * ratio * m, (p.y - my) * m]);
+
+  if (g === 'pinch') {
+    open = 0; if (!pinching) { pinching = true; pinchAt = now; }
+    if (now - pinchAt < 250) grab(x, y); // a moment of grace if you close just before reaching it
+    carry(x, y);
+    if (!held && path.length) { pinchAt = 0; path = []; } // already thrown: open up before grabbing again
+  } else if (pinching && ++open > 2) { pinching = false; drop(); path = []; }
+
+  fist = g === 'fist' ? fist + 1 : 0;
+  if (fist === 4) smash();
+  if (fist > 12 && !playing && now - overAt > 1500) { begin(); fist = -30; }
 }
 
 // --- drawing
-function face(o, scale = 1) {
-  c.save(); c.translate(o.x * innerWidth, o.y * innerHeight); c.rotate(o.turn); c.scale(scale, scale);
-  c.fillText(o.face, 0, 0); c.restore();
+const FINGERS = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]], PALM = [0, 1, 5, 9, 13, 17];
+function hand(only) {
+  const line = q => { c.beginPath(); q.forEach(i => c.lineTo(x + glove[i][0], y + glove[i][1])); };
+  c.lineCap = c.lineJoin = 'round';
+  for (const [w, color] of [[S * 0.27 + 8, INK], [S * 0.27, ready ? KEEP : '#fff']]) {
+    c.strokeStyle = c.fillStyle = color; c.lineWidth = w;
+    if (!only) { line(PALM); c.closePath(); c.fill(); c.stroke(); }
+    for (const q of only ?? FINGERS) { line(q); c.stroke(); }
+  }
 }
-function bin(b, lit) {
-  const w = S * (lit ? 1.15 : 1), h = S * 1.05, X = b.x * innerWidth, Y = BIN_Y * innerHeight - S * 0.3;
-  c.fillStyle = '#0009'; c.beginPath(); c.ellipse(X, Y, w, S * 0.24, 0, 0, 7); c.fill();
-  c.fillStyle = b.color; c.beginPath(); c.moveTo(X - w, Y); c.ellipse(X, Y, w, S * 0.24, 0, Math.PI, 0, true);
-  c.lineTo(X + w * 0.76, Y + h); c.lineTo(X - w * 0.76, Y + h); c.fill();
-  c.strokeStyle = lit ? '#fff' : b.color; c.lineWidth = 5; c.beginPath(); c.ellipse(X, Y, w, S * 0.24, 0, 0, 7); c.stroke();
-  c.save(); c.fillStyle = '#12271f'; c.font = `800 ${S * 0.3}px ui-rounded,system-ui,sans-serif`; c.fillText(b.label, X, Y + h * 0.65); c.restore();
-}
+const emoji = s => { c.font = `${s}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; };
+function face(o, k = 1) { c.save(); c.translate(o.x, o.y); c.rotate(o.turn); c.scale(k, k); c.fillText(o.face, 0, 0); c.restore(); }
+function label(s, X, Y, px, turn = 0, color = INK) { c.save(); c.translate(X, Y); c.rotate(turn); c.fillStyle = color; c.font = `900 ${px}px ui-rounded,system-ui,sans-serif`; c.fillText(s, 0, 0); c.restore(); }
+
 let last = 0;
 (function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)), w = innerWidth, h = innerHeight; last = now;
   track(now);
-  c.clearRect(0, 0, innerWidth, innerHeight);
-  c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.font = `${S}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
-  if (!$('start').hidden) { items.forEach(o => face({ ...o, y: o.y - 0.44 })); return; }
+  c.clearRect(0, 0, w, h); c.textAlign = 'center'; c.textBaseline = 'middle';
+  if (!$('start').hidden) { emoji(S); ['🍌', '📦', '🔑', '🍕', '🥫'].forEach((e, i) => face({ face: e, x: w / 2 + (i - 2) * S * 0.95, y: h * 0.14 + (i % 2) * S * 0.5, turn: (i - 2) * 0.2 })); return; }
 
-  const over = held && binAt(held.x * innerWidth, held.y * innerHeight);
-  task.bins.forEach(b => bin(b, b === over));
-  gone = gone.filter(o => (o.t += dt * 3.5) < 1);
-  for (const o of gone) face({ ...o, x: o.x + (o.bin.x - o.x) * o.t, y: o.y + (BIN_Y - 0.03 - o.y) * o.t }, 1 - o.t);
-  const next = !held && playing && !$('cur').hidden ? reach(items, far(x, y)) : null;
-  for (const o of items) {
-    if (o.to) { const e = 1 - Math.exp(-dt * 11); o.x += (o.to.x - o.x) * e; o.y += (o.to.y - o.y) * e; }
-    face(o, o === held ? 1.25 : o === next ? 1.12 : 1);
+  const away = tracker && !glove && !touching;
+  if (playing && !away) {
+    clock += dt;
+    if (clock >= next) { items.push(spawn(f, task.face)); next = clock + gap(clock); }
+    step(items, f, dt / 2); step(items, f, dt / 2);
+    for (const o of items.filter(o => o.fly)) {
+      o.x += o.vx * dt; o.y += o.vy * dt; o.turn += dt * 12;
+      if (o.x < f.L - S * 0.3 || o.x > f.R + S * 0.3 || o.y < -S * 0.3) land(o);
+    }
+    if (items.some(o => o.high > 2)) over();
   }
-  text('count', playing ? `${left(task, items)} left` : '');
-  text('say', now < msgTill ? msg : tracker && $('cur').hidden ? 'Show me your hand' : task.how);
+
+  c.save();
+  if (shake > 0) { shake -= dt * 2.5; c.translate((Math.random() - 0.5) * 26 * shake, (Math.random() - 0.5) * 26 * shake); }
+  c.fillStyle = '#57b89f'; c.fillRect(0, f.floor, w, h);
+  // The side the held item belongs on lights up while you are learning.
+  const want = held && thrown < 6 ? SIDE[held.kind] : '';
+  c.fillStyle = TRASH; c.fillRect(-20, -20, f.L + 20 + (want === 'left' ? 12 : 0), h + 40);
+  c.fillStyle = RECYCLE; c.fillRect(f.R - (want === 'right' ? 12 : 0), -20, w, h + 40);
+  label('TRASH', f.L / 2, h * 0.6, Math.min(24, f.L * 0.62), -Math.PI / 2); label('RECYCLE', w - f.L / 2, h * 0.6, Math.min(24, f.L * 0.62), Math.PI / 2);
+  if (held?.kind === 'lost') { c.fillStyle = KEEP; c.fillRect(f.L, 0, f.wide, h * 0.13); }
+  const risk = items.some(o => o.high > 0.3);
+  c.strokeStyle = risk ? '#d8203a' : '#10302b55'; c.lineWidth = risk ? 6 : 3; c.setLineDash([12, 12]); c.beginPath(); c.moveTo(f.L, f.line); c.lineTo(f.R, f.line); c.stroke(); c.setLineDash([]);
+
+  c.fillStyle = INK; emoji(S);
+  for (const o of items) if (o !== held) face(o);
+  if (glove) hand();
+  c.fillStyle = INK; emoji(S);
+  if (held) { face(held, 1.15); if (glove) hand([[3, 4], [7, 8]]); } // fingertips wrap over the front
+  fx = fx.filter(p => (p.t += dt * (p.face ? 1.1 : 1.3)) < 1);
+  for (const p of fx) {
+    c.globalAlpha = 1 - p.t ** 3;
+    if (p.face) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += f.wide * 5 * dt; p.turn += dt * 8; emoji(S); c.fillStyle = INK; face(p); }
+    else label(p.s, p.x, p.y - p.t * 50, p.s.length > 6 ? 30 : 26);
+    c.globalAlpha = 1;
+  }
+  c.restore();
+
+  text('score', String(score));
+  text('task', ready ? (tracker ? '✊ Make a fist to SMASH!' : 'SMASH is ready!') : `Toss ${task.need - task.got} ${task.face}`);
+  $('task').className = ready ? 'ready' : ''; $('smash').hidden = !(ready && playing && !tracker);
+  text('say', !playing ? '' : away ? 'Paused. Show me your hand.' : now < msgTill ? msg : risk ? 'Too high! Clear it fast!' : want ? `Fling it ${want}!` : combo >= 5 ? `${times(combo)}x combo` : '');
 })(0);
 
 // --- start
-function play(hand) {
-  $('start').hidden = true; $('top').hidden = false; video.hidden = !hand; spent = oops = 0; deal(0);
+function play() {
+  $('start').hidden = true; $('top').hidden = false; begin();
   // Nobody touches a propped-up phone, so ask it not to fall asleep.
   navigator.wakeLock?.request('screen').catch(() => {});
 }
 // Browsers only allow sound that begins with a tap.
 const sound = () => { try { audio ??= new AudioContext(); audio.resume(); } catch {} };
-$('touch').onclick = () => { sound(); play(false); };
-$('again').onclick = () => { spent = oops = 0; deal(0); };
+$('touch').onclick = () => { sound(); play(); };
+$('again').onclick = begin; $('smash').onclick = smash;
 $('go').onclick = async () => {
   sound(); $('go').disabled = $('touch').disabled = true; $('note').textContent = 'Allow the camera when your phone asks.';
-  try { video.hidden = false; tracker = await openHand(video, t => $('note').textContent = t); play(true); }
-  catch (e) { video.hidden = true; console.error(e); $('note').textContent = whyNot(e); }
+  try { tracker = await openHand(video, t => $('note').textContent = t); play(); }
+  catch (e) { console.error(e); $('note').textContent = whyNot(e); }
   $('go').disabled = $('touch').disabled = false;
 };
 </script>
